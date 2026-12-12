@@ -6,6 +6,10 @@
  * @package ai
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /**
  * Register all script modules.
  */

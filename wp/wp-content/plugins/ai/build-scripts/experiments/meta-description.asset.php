@@ -16,5 +16,5 @@
 		'wp-url',
 		'wp-wordcount'
 	),
-	'version' => '78e5f0fd7cb1fb0e16a1'
+	'version' => 'b9e77e9ed99dd36129a4'
 );

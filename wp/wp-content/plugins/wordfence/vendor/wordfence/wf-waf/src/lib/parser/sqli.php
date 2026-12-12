@@ -148,16 +148,48 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 	 * @throws wfWAFSQLiLimitException
 	 */
 	public static function testForSQLi($param, $budget = null, &$lexerErrorPrefix = null) {
+		return self::testContexts($param, $budget, $lexerErrorPrefix, false);
+	}
+
+	/**
+	 * Determine whether a recovered prefix contributes SQL syntax to a valid parse.
+	 * @param string $prefix Bytes preceding a lexer error.
+	 * @param wfWAFSQLiBudget $budget Shared request budget.
+	 * @return bool
+	 */
+	public static function testRecoveredPrefix($prefix, $budget) {
+		$unusedPrefix = null;
+		return self::testContexts($prefix, $budget, $unusedPrefix, true) === true;
+	}
+
+	/**
+	 * Try the supported contexts with one reservation for this candidate.
+	 * @param string $param Candidate bytes.
+	 * @param wfWAFSQLiBudget|null $budget Shared inspection budget.
+	 * @param string|null $lexerErrorPrefix Longest prefix before a lexer error.
+	 * @param bool $requireStructure Whether the candidate must supply SQL syntax.
+	 * @return bool|null
+	 */
+	private static function testContexts($param, $budget, &$lexerErrorPrefix, $requireStructure) {
 		$lexerErrorPrefix = null;
 		$hadLexerError = false;
 		if ($budget === null) {
 			$budget = new wfWAFSQLiBudget();
 		}
 		$budget->beginValue($param);
-		static $instance;
+		static $ordinaryParser;
 		static $tests;
-		if (!$instance) {
-			$instance = new self(new wfWAFSQLiLexer());
+		if ($requireStructure) {
+			$instance = new wfWAFSQLiPrefixParser(new wfWAFSQLiLexer());
+			if (!$instance->maySupplySyntax($param, $budget)) {
+				return false;
+			}
+		}
+		else {
+			if (!$ordinaryParser) {
+				$ordinaryParser = new self(new wfWAFSQLiLexer());
+			}
+			$instance = $ordinaryParser;
 		}
 		if (!$tests) {
 			// SQL statement and token count for lexer
@@ -241,9 +273,15 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 					try {
 						$instance->setFlags($flags);
 						$instance->setSubject(sprintf($sql, $param));
-						if (($instance->hasMoreThanNumTokens($expectedTokenCount) && $instance->evaluate())
-							|| $instance->hasMultiplePortableCommentVersions()) {
-	//						printf("%s took %f seconds\n", $sql, microtime(true) - $startTime);
+						if ($requireStructure) {
+							$instance->setInputRange(strpos($sql, '%s'), wfWAFUtils::strlen($param));
+						}
+						if ($instance->hasMoreThanNumTokens($expectedTokenCount) && $instance->evaluate()
+							&& (!$requireStructure || $instance->consumedInputSyntax())
+						) {
+							return true;
+						}
+						if (!$requireStructure && $instance->hasMultiplePortableCommentVersions()) {
 							return true;
 						}
 	//					printf("%s took %f seconds\n", $sql, microtime(true) - $startTime);
@@ -269,6 +307,38 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 		finally {
 			$instance->inspectionBudget = $previousBudget;
 			$instance->sharedInspection = false;
+		}
+	}
+
+	/**
+	 * Skip contexts for empty input or plain names, aliases and comma-separated names.
+	 * Quoting, comments and ambiguous tokens need the actual context's lexer.
+	 * @param string $prefix Recovered bytes.
+	 * @param wfWAFSQLiBudget $budget Shared request budget.
+	 * @return bool Whether to try the SQL contexts.
+	 */
+	private function maySupplySyntax($prefix, $budget) {
+		$this->lexer->setSQL($prefix);
+		try {
+			while (true) {
+				$budget->consumeToken();
+				$token = $this->lexer->nextToken();
+				if (!$token) {
+					return false;
+				}
+				if ($token->getType() === wfWAFSQLiLexer::COMMA) {
+					continue;
+				}
+				if ($token->getType() !== wfWAFSQLiLexer::UNQUOTED_IDENTIFIER) {
+					return true;
+				}
+				if ($token->getLowerCaseValue() !== 'as' && ($this->isKeywordToken($token) || $this->isReservedWordToken($token))) {
+					return true;
+				}
+			}
+		}
+		catch (wfWAFSQLiLexerSyntaxError $e) {
+			return true;
 		}
 	}
 
@@ -1606,11 +1676,17 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 
 			$savePoint = $this->index;
 			$hasExpression = false;
+			$pendingBooleanOperator = null;
 			while ($this->parseExpressionFactor3()) {
 				$hasExpression = true;
+				if ($pendingBooleanOperator !== null) {
+					$this->acceptBooleanOperator($pendingBooleanOperator);
+					$pendingBooleanOperator = null;
+				}
 				$savePoint2 = $this->index;
 				$token = $this->nextToken();
 				if ($this->isOrToken($token) || $this->isAndToken($token) || $this->isIdentifierWithValue($token, 'xor')) {
+					$pendingBooleanOperator = $this->index;
 					continue;
 				}
 				$this->index = $savePoint2;
@@ -1625,6 +1701,14 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 		finally {
 			$this->inspectionBudget->leaveParser();
 		}
+	}
+
+	/**
+	 * Record a Boolean operator only after its right operand has parsed.
+	 * @param int $index Operator token index.
+	 * @return void
+	 */
+	protected function acceptBooleanOperator($index) {
 	}
 
 	private function parseExpressionFactor3() {
@@ -2026,6 +2110,15 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 	}
 
 	/**
+	 * Commit a parsed name. Recovery mode also excludes its tokens from SQL evidence.
+	 * @param int $before Cursor before the name production.
+	 * @return bool
+	 */
+	protected function acceptName($before) {
+		return true;
+	}
+
+	/**
 	 * @return bool
 	 */
 	private function parseColumnSpec() {
@@ -2037,7 +2130,7 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 				if ($nextToken && ($nextToken->getType() == wfWAFSQLiLexer::UNQUOTED_IDENTIFIER ||
 						$nextToken->getType() == wfWAFSQLiLexer::QUOTED_IDENTIFIER)
 				) {
-					return true;
+					return $this->acceptName($savePoint);
 				}
 				$this->index = $savePoint;
 				return false;
@@ -2829,7 +2922,7 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 				}
 				elseif ($components > 0 || $this->isValidNonReservedWordIdentifier($token)) {
 					$this->index = $lastComponent;
-					return true;
+					return $this->acceptName($savePoint);
 				}
 				else {
 					break;
@@ -2837,7 +2930,7 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 			}
 			else if ($this->isTokenOfType($token, wfWAFSQLiLexer::ASTERISK)) {
 				$this->index = $lastComponent;
-				return true;
+				return $this->acceptName($savePoint);
 			}
 			else {
 				break;
@@ -2857,7 +2950,7 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 			$token = $this->nextToken();
 		}
 		if ($this->isValidNonReservedWordIdentifier($token)) {
-			return true;
+			return $this->acceptName($savePoint);
 		}
 		$this->index = $savePoint;
 		return false;
@@ -3658,6 +3751,118 @@ class wfWAFSQLiParser extends wfWAFBaseParser {
 }
 
 
+/**
+ * Track input-owned syntax in the winning grammar path of a recovered-prefix check.
+ */
+class wfWAFSQLiPrefixParser extends wfWAFSQLiParser {
+	private $inputStart;
+	private $inputEnd;
+	private $candidates = array();
+	private $booleanCandidates = array();
+	private $firstSyntax;
+
+	/**
+	 * Start tracking tokens in a new synthetic SQL context.
+	 * @param int $start First input byte.
+	 * @param int $length Length of the input in bytes.
+	 * @return void
+	 */
+	protected function setInputRange($start, $length) {
+		$this->inputStart = $start;
+		$this->inputEnd = $start + $length;
+		$this->candidates = array();
+		$this->booleanCandidates = array();
+		$this->firstSyntax = null;
+	}
+
+	/**
+	 * Check the committed tokens before the parser's final EOF or statement terminator.
+	 * @return bool
+	 */
+	protected function consumedInputSyntax() {
+		return $this->firstSyntax !== null && $this->firstSyntax < $this->index;
+	}
+
+	/**
+	 * Remember the first possible syntax token, discarding evidence on rewind.
+	 * @param int $index Requested token index.
+	 * @return wfWAFLexerToken|false
+	 */
+	protected function getToken($index) {
+		$cached = isset($this->tokens[$index]);
+		$token = parent::getToken($index);
+		if (!$cached && $token && $this->isInputSyntaxCandidate($token)) {
+			if ($this->isBooleanOperatorToken($token)) {
+				$this->booleanCandidates[$index] = true;
+			}
+			else {
+				$this->candidates[$index] = true;
+			}
+		}
+		// The grammar rewinds its cursor before rereading a failed alternative.
+		if ($this->firstSyntax === null || $index <= $this->firstSyntax) {
+			$this->firstSyntax = isset($this->candidates[$index]) ? $index : null;
+		}
+		return $token;
+	}
+
+	/**
+	 * Mark an input-owned Boolean operator whose right operand was accepted.
+	 * @param int $index Operator token index.
+	 * @return void
+	 */
+	protected function acceptBooleanOperator($index) {
+		if (isset($this->booleanCandidates[$index]) && ($this->firstSyntax === null || $index < $this->firstSyntax)) {
+			$this->firstSyntax = $index;
+		}
+	}
+
+	/**
+	 * Recognize the Boolean operators handled by parseExpression().
+	 * @param wfWAFLexerToken $token Input token.
+	 * @return bool
+	 */
+	private function isBooleanOperatorToken($token) {
+		$type = $token->getType();
+		if ($type === wfWAFSQLiLexer::EXPR_AND || $type === wfWAFSQLiLexer::EXPR_OR) {
+			return true;
+		}
+		return $type === wfWAFSQLiLexer::UNQUOTED_IDENTIFIER
+			&& in_array($token->getLowerCaseValue(), array('and', 'or', 'xor'), true);
+	}
+
+	/**
+	 * Classify a freshly lexed token before the grammar assigns its role.
+	 * @param wfWAFLexerToken $token Token ending at the current scanner position.
+	 * @return bool Whether this complete input token could supply SQL syntax.
+	 */
+	private function isInputSyntaxCandidate($token) {
+		$end = $this->lexer->getByteOffset();
+		if ($end > $this->inputEnd || $end - wfWAFUtils::strlen($token->getValue()) < $this->inputStart) {
+			return false;
+		}
+		$type = $token->getType();
+		if ($type === wfWAFSQLiLexer::UNQUOTED_IDENTIFIER) {
+			return $token->getLowerCaseValue() !== 'null';
+		}
+		return !$this->lexer->isValueLiteral($type) && !in_array($type, array(
+			wfWAFSQLiLexer::QUOTED_IDENTIFIER, wfWAFSQLiLexer::DOT, wfWAFSQLiLexer::SEMICOLON
+		), true);
+	}
+
+	/**
+	 * Exclude the accepted name and its optional qualification or alias marker.
+	 * @param int $before Cursor before the name production.
+	 * @return bool
+	 */
+	protected function acceptName($before) {
+		if ($this->firstSyntax !== null && $this->firstSyntax > $before && $this->firstSyntax <= $this->index) {
+			$this->firstSyntax = null;
+		}
+		return true;
+	}
+}
+
 class wfWAFSQLiLexer implements wfWAFLexerInterface {
 
 	const FLAG_TOKENIZE_MYSQL_PORTABLE_COMMENTS = 0x1;
@@ -3868,6 +4073,14 @@ class wfWAFSQLiLexer implements wfWAFLexerInterface {
 			throw $e;
 		}
 		return false;
+	}
+
+	/**
+	 * Return the byte offset immediately after the last token read.
+	 * @return int
+	 */
+	public function getByteOffset() {
+		return $this->scanner->getPointer();
 	}
 
 	public function hasMoreTokens() {

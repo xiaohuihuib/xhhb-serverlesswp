@@ -6,6 +6,19 @@
  * @package ai
  */
 
-return array(
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
+return array(
+	array(
+		'id' => '@ai/alt-text-field',
+		'path' => 'alt-text-field/index',
+		'asset' => 'alt-text-field/index.min.asset.php',
+	),
+	array(
+		'id' => '@ai/excerpt-field',
+		'path' => 'excerpt-field/index',
+		'asset' => 'excerpt-field/index.min.asset.php',
+	),
 );
