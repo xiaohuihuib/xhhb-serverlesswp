@@ -8,10 +8,11 @@
 		'wp-data',
 		'wp-editor',
 		'wp-element',
+		'wp-hooks',
 		'wp-i18n',
 		'wp-notices',
 		'wp-primitives',
 		'wp-url'
 	),
-	'version' => '4e50d8051deff59bc6b5'
+	'version' => 'c7938fbdda58e81b36f1'
 );

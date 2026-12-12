@@ -6,5 +6,6 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'WordPress\\Abilities\\' => array($vendorDir . '/wordpress/abilities/src'),
     'WordPress\\AI\\' => array($baseDir . '/includes'),
 );

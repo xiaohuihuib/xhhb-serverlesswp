@@ -10,7 +10,9 @@
 		'wp-element',
 		'wp-hooks',
 		'wp-i18n',
+		'wp-keyboard-shortcuts',
+		'wp-keycodes',
 		'wp-url'
 	),
-	'version' => '8a2e8e12b13f9450dbcb'
+	'version' => 'dbd4fff60eb66eb99f06'
 );

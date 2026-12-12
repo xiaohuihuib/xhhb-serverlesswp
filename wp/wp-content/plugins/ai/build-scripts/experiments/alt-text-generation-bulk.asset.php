@@ -1,5 +1,6 @@
 <?php return array(
 	'dependencies' => array(
+		'wp-a11y',
 		'wp-api-fetch',
 		'wp-block-editor',
 		'wp-blocks',
@@ -9,5 +10,5 @@
 		'wp-notices',
 		'wp-url'
 	),
-	'version' => '757a422dbf6f326b4f24'
+	'version' => '5040e234696870a54407'
 );

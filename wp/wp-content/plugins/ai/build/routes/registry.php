@@ -6,6 +6,10 @@
  * @package ai
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 return array(
 	array(
 		'name'        => 'ai-home',

@@ -1,5 +1,57 @@
 {
-    "packages": [],
+    "packages": [
+        {
+            "name": "wordpress/abilities",
+            "version": "v0.2.0",
+            "version_normalized": "0.2.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/WordPress/abilities.git",
+                "reference": "a54c3f064030da653e38131b0b76f473b5965159"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/WordPress/abilities/zipball/a54c3f064030da653e38131b0b76f473b5965159",
+                "reference": "a54c3f064030da653e38131b0b76f473b5965159",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=7.4"
+            },
+            "require-dev": {
+                "phpstan/phpstan": "^2.2",
+                "szepeviktor/phpstan-wordpress": "^2.0",
+                "wp-coding-standards/wpcs": "^3.4",
+                "wp-phpunit/wp-phpunit": "^7.1",
+                "yoast/phpunit-polyfills": "^4.0"
+            },
+            "time": "2026-12-02T19:18:46+00:00",
+            "type": "library",
+            "installation-source": "dist",
+            "autoload": {
+                "psr-4": {
+                    "WordPress\\Abilities\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "GPL-2.0-or-later"
+            ],
+            "authors": [
+                {
+                    "name": "WordPress AI Team",
+                    "homepage": "https://make.wordpress.org/ai/"
+                }
+            ],
+            "description": "Canonical WordPress Abilities, consumable by plugins via the Abilities API.",
+            "homepage": "https://github.com/WordPress/abilities",
+            "support": {
+                "issues": "https://github.com/WordPress/abilities/issues",
+                "source": "https://github.com/WordPress/abilities"
+            },
+            "install-path": "../wordpress/abilities"
+        }
+    ],
     "dev": false,
     "dev-package-names": []
 }

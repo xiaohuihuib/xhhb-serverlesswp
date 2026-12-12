@@ -6,6 +6,10 @@
  * @package ai
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 foreach ( [
 	__DIR__ . '/pages/ai/page.php',
 	__DIR__ . '/pages/ai/page-wp-admin.php',

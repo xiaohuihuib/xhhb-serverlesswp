@@ -302,6 +302,7 @@ auEa+7b+FGTKs7dUo2BNGR7OVifK4GZ8w/ajS0TelhrSRi3BBQCGXLzUO/UURUAh
 			$this->failScores = $this->variables = $this->whitelistedParams = $this->blacklistedParams = array();
 			if (!$disabled) {
 				wfWAFRuntimeHealth::failure('rules', $e instanceof ParseError ? 'syntax-error' : ($e->getCode() === 1001 ? 'missing' : ($e->getCode() === 1002 ? 'empty' : 'invalid-or-partial')), $e);
+				$GLOBALS['wf_waf_failure'] = array('throwable' => $e, 'context' => 'rules');
 			}
 		}
 		catch (Throwable $e) {
@@ -309,6 +310,7 @@ auEa+7b+FGTKs7dUo2BNGR7OVifK4GZ8w/ajS0TelhrSRi3BBQCGXLzUO/UURUAh
 			$this->failScores = $this->variables = $this->whitelistedParams = $this->blacklistedParams = array();
 			if (!$disabled) {
 				wfWAFRuntimeHealth::failure('rules', $e instanceof ParseError ? 'syntax-error' : ($e->getCode() === 1001 ? 'missing' : ($e->getCode() === 1002 ? 'empty' : 'invalid-or-partial')), $e);
+				$GLOBALS['wf_waf_failure'] = array('throwable' => $e, 'context' => 'rules');
 			}
 		}
 		if ($disabled) {
@@ -596,7 +598,7 @@ auEa+7b+FGTKs7dUo2BNGR7OVifK4GZ8w/ajS0TelhrSRi3BBQCGXLzUO/UURUAh
 	 */
 	private function handleRuleFailure($rule, $cause) {
 		wfWAFRuntimeHealth::failure('rule-evaluation', 'rule-failed', $cause);
-		$GLOBALS['wf_waf_failure'] = array('throwable' => new RuntimeException('WAF rule evaluation failed'), 'rule_id' => (int) $rule->getRuleID());
+		$GLOBALS['wf_waf_failure'] = array('throwable' => new RuntimeException('WAF rule evaluation failed', 0, $cause), 'context' => 'rule-evaluation', 'rule_id' => (int) $rule->getRuleID());
 	}
 
 	/**
@@ -1521,8 +1523,12 @@ HTML
 					$prefix = $retryPrefix !== null ? $retryPrefix : $lexerErrorPrefix;
 					$result = isset($this->scores[$paramKey][$category])
 						&& $this->scores[$paramKey][$category] >= $threshold
-						&& $prefix !== null
-						&& wfWAFSQLiParser::testForSQLi($prefix, $this->sqliBudget) === true;
+						&& $prefix !== null;
+					if ($result && $failedComparison->getAction() === 'matchCount' && $rule->getScore() > 0) {
+						$prefixMatches = $this->matchSQLiRegex($rule, $paramKey, $prefix, $failedComparison->getExpected());
+						$result = $prefixMatches !== false && $prefixMatches['count'] * $rule->getScore() >= $threshold;
+					}
+					$result = $result && wfWAFSQLiParser::testRecoveredPrefix($prefix, $this->sqliBudget);
 				}
 			}
 			if ($result !== true) {
