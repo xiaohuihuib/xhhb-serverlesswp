@@ -2,8 +2,8 @@
 Contributors: deepakbhojwani
 Tags: ai, cloudflare, workers-ai, llama, connector
 Requires at least: 6.9
-Tested up to: 7.0.2
-Stable tag: 1.0.0
+Tested up to: 7.2
+Stable tag: 1.0.1
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -101,6 +101,12 @@ Cloudflare and Workers AI are trademarks of Cloudflare, Inc. This plugin is an i
 
 == Changelog ==
 
+= 1.0.1 =
+
+* Tested with WordPress 7.2 and the PHP AI Client 1.5.1 bundled in WordPress core.
+* Updated: removed models that Cloudflare has retired from Workers AI (Llama 3.1 8B fp8, Llama 3.2 3B and 1B, QwQ 32B and DeepSeek R1 Distill Qwen 32B) from the preferred model order. GPT-OSS 120B and Gemma 4 26B now follow Llama 4 Scout and Mistral Small 3.1.
+* Re-verified against the live Cloudflare Workers AI API: the default text model (Llama 3.3 70B fp8-fast), the vision model (Mistral Small 3.1) and all four FLUX image models work.
+
 = 1.0.0 =
 
 * Initial release.
@@ -110,3 +116,8 @@ Cloudflare and Workers AI are trademarks of Cloudflare, Inc. This plugin is an i
 * Auto-preferred: AI features use Cloudflare automatically once credentials are configured (via the wpai_preferred_text_models filter).
 * Live model catalog (account-accurate) — only models your account can call are surfaced.
 * JSON output, function calling, and reasoning support.
+
+== Upgrade Notice ==
+
+= 1.0.1 =
+Compatibility release: tested with WordPress 7.2. Removes retired Workers AI models from the preferred model order.

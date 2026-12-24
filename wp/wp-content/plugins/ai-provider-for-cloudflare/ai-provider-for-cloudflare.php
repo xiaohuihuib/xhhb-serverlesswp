@@ -6,7 +6,7 @@
  * Description: Cloudflare Workers AI provider for the WordPress AI Client (Llama, Mistral, Qwen, and FLUX images).
  * Requires at least: 6.9
  * Requires PHP: 7.4
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Deepak Bhojwani
  * Author URI: https://github.com/Deepak-Bhojwani
  * License: GPL-2.0-or-later
